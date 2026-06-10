@@ -287,7 +287,23 @@ const app = {
         if (this.data.ultimo_treino === hoje) btnConfirm.style.display = "none";
         else btnConfirm.style.display = "flex";
 
-        if (tipo === 'descanso') return alert("Sua missão de hoje é se recuperar! Foque na Hidratação.");
+        if (tipo === 'descanso') {
+            document.getElementById('warmup-list').innerHTML = '';
+            document.getElementById('main-list-container').innerHTML = `
+                <div style="text-align:center; padding: 30px 20px;">
+                    <i class="fa-solid fa-bed" style="font-size:52px; color:var(--primary); margin-bottom:20px; display:block;"></i>
+                    <h3 style="color:var(--text-primary); margin-bottom:10px; font-size:18px; letter-spacing:1px;">DOMINGO DE RECUPERAÇÃO</h3>
+                    <p style="color:var(--text-muted); font-size:14px; line-height:1.7;">
+                        O guerreiro inteligente sabe que o corpo cresce no descanso, não no treino.<br><br>
+                        <strong style="color:var(--primary);">Missão de hoje:</strong> 💧 Hidratação máxima, alongamento leve e sono reparador.<br><br>
+                        Registre o descanso e marche para o Dia ${this.data.dia_atual + 1} amanhã.
+                    </p>
+                </div>`;
+            document.getElementById('modal-title').innerText = `DIA ${this.data.dia_atual} — DESCANSO`;
+            this.resetWarmupTimer();
+            this.openModal('modal-workout');
+            return;
+        }
         
         // Pega o treino do banco ou cacheado (Local ou Remoto)
         let treino = this.cachedWorkout;
