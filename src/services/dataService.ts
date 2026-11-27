@@ -208,12 +208,22 @@ export const dataService = {
       };
     }
 
+    let cachedExam: { exam_name?: string | null; exam_date?: string | null } = {};
+    try {
+      const raw = localStorage.getItem(`taf_exam_goal_${session.user.id}`);
+      if (raw) cachedExam = JSON.parse(raw);
+    } catch {
+      // ignora
+    }
+
     return {
       ...data,
       email: data.email || session.user.email || '',
       nome: data.nome || 'Guerreiro',
       dia_atual: data.dia_atual || 1,
       role: data.role || 'user',
+      exam_name: data.exam_name ?? cachedExam.exam_name ?? null,
+      exam_date: data.exam_date ?? cachedExam.exam_date ?? null,
     } as UserProfile;
   },
 
@@ -1282,5 +1292,48 @@ export const dataService = {
     }
 
     return item;
+  },
+
+  async updateExamGoal(
+    profile: UserProfile,
+    examName: string | null,
+    examDate: string | null,
+  ): Promise<UserProfile> {
+    const cleanName = examName?.trim() || null;
+    const cleanDate = examDate?.trim() || null;
+
+    localStorage.setItem(
+      `taf_exam_goal_${profile.id}`,
+      JSON.stringify({ exam_name: cleanName, exam_date: cleanDate }),
+    );
+
+    if (this.getMode() === 'local') {
+      const db = readLocalDb();
+      const idx = db.profiles.findIndex((p) => p.id === profile.id);
+      if (idx !== -1) {
+        db.profiles[idx] = {
+          ...db.profiles[idx],
+          exam_name: cleanName,
+          exam_date: cleanDate,
+        };
+        writeLocalDb(db);
+        return db.profiles[idx];
+      }
+      return { ...profile, exam_name: cleanName, exam_date: cleanDate };
+    }
+
+    const sb = getSupabaseClient();
+    if (sb) {
+      try {
+        await sb
+          .from('profiles')
+          .update({ exam_name: cleanName, exam_date: cleanDate })
+          .eq('id', profile.id);
+      } catch {
+        // fallback ja salvo no localStorage
+      }
+    }
+
+    return { ...profile, exam_name: cleanName, exam_date: cleanDate };
   },
 };

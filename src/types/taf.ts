@@ -13,6 +13,8 @@ export interface UserProfile {
   device_id: string | null;
   avatar_url: string | null;
   telefone?: string | null;
+  exam_name?: string | null;
+  exam_date?: string | null;
   created_at?: string;
 }
 

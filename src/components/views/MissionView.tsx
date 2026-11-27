@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react';
 import confetti from 'canvas-confetti';
 import {
   BedDouble,
+  CalendarClock,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   Clock,
   Crosshair,
   Dumbbell,
+  Flag,
   Flame,
   Megaphone,
   Pause,
@@ -80,6 +82,20 @@ export function MissionView({
   const [confirmCompleteOpen, setConfirmCompleteOpen] = useState(false);
   const [confirmUndoOpen, setConfirmUndoOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+
+  // Contagem Regressiva para a Prova TAF
+  const [examModalOpen, setExamModalOpen] = useState(false);
+  const [examNameInput, setExamNameInput] = useState(profile.exam_name ?? '');
+  const [examDateInput, setExamDateInput] = useState(profile.exam_date ?? '');
+  const [savingExam, setSavingExam] = useState(false);
+
+  const examDaysRemaining = profile.exam_date
+    ? Math.ceil(
+        (new Date(`${profile.exam_date}T12:00:00`).getTime() -
+          new Date(`${getTodayIsoDate()}T12:00:00`).getTime()) /
+          86400000,
+      )
+    : null;
 
   const today = getTodayIsoDate();
   const isCompletedToday = profile.ultimo_treino === today;
@@ -283,6 +299,57 @@ export function MissionView({
             {rank.nextAt ? ` • Próxima patente no Dia ${rank.nextAt}` : ' • Patente Máxima!'}
           </span>
         </div>
+      </div>
+
+      {/* Contagem Regressiva para a Prova TAF */}
+      <div className="tactical-solid rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 border-l-4 border-l-cyan-500">
+        <div className="flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-2xl bg-cyan-500/15 text-cyan-400 flex items-center justify-center shrink-0">
+            {examDaysRemaining !== null ? (
+              <Flag className="w-5 h-5" />
+            ) : (
+              <CalendarClock className="w-5 h-5" />
+            )}
+          </div>
+          <div>
+            {examDaysRemaining !== null ? (
+              <>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-cyan-400">
+                  {profile.exam_name || 'Prova TAF'} •{' '}
+                  {new Date(`${profile.exam_date}T12:00:00`).toLocaleDateString('pt-BR')}
+                </p>
+                <p className="font-heading text-xl sm:text-2xl uppercase tracking-wide">
+                  {examDaysRemaining > 0
+                    ? `Faltam ${examDaysRemaining} ${examDaysRemaining === 1 ? 'dia' : 'dias'} para a prova`
+                    : examDaysRemaining === 0
+                      ? 'Hoje e o dia da sua prova!'
+                      : `Prova realizada ha ${Math.abs(examDaysRemaining)} dias`}
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="font-heading text-base uppercase tracking-wide">
+                  Contagem Regressiva do Edital
+                </p>
+                <p className="text-xs text-slate-400">
+                  Defina a data do seu TAF para acompanhar os dias restantes no painel
+                </p>
+              </>
+            )}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setExamNameInput(profile.exam_name ?? '');
+            setExamDateInput(profile.exam_date ?? '');
+            setExamModalOpen(true);
+          }}
+          className="px-4 py-2 rounded-xl tactical-subcard hover:border-cyan-500/50 text-xs font-bold uppercase tracking-wider cursor-pointer transition"
+        >
+          {profile.exam_date ? 'Editar Data' : 'Definir Data'}
+        </button>
       </div>
 
       {/* Card Principal: Ordem do Dia */}
@@ -671,6 +738,90 @@ export function MissionView({
         onConfirm={handleUndoMission}
         onCancel={() => setConfirmUndoOpen(false)}
       />
+
+      {examModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="tactical-solid rounded-3xl max-w-md w-full p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h4 className="font-heading text-xl uppercase">Data da Prova TAF</h4>
+              <button
+                type="button"
+                onClick={() => setExamModalOpen(false)}
+                className="w-8 h-8 rounded-full tactical-subcard flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-3">
+              <div>
+                <label className="text-xs font-bold uppercase text-slate-400 block mb-1">
+                  Concurso / Edital
+                </label>
+                <input
+                  type="text"
+                  value={examNameInput}
+                  onChange={(e) => setExamNameInput(e.target.value)}
+                  placeholder="Ex: TAF PM-SP 2026"
+                  className="w-full px-3.5 py-2.5 rounded-xl tactical-input text-sm outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold uppercase text-slate-400 block mb-1">
+                  Data da Prova
+                </label>
+                <input
+                  type="date"
+                  value={examDateInput}
+                  onChange={(e) => setExamDateInput(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl tactical-input text-sm outline-none"
+                />
+              </div>
+            </div>
+            <div className="flex gap-2 pt-1">
+              {profile.exam_date && (
+                <button
+                  type="button"
+                  disabled={savingExam}
+                  onClick={async () => {
+                    setSavingExam(true);
+                    const updated = await dataService.updateExamGoal(profile, null, null);
+                    setSavingExam(false);
+                    setExamModalOpen(false);
+                    onProfileUpdate(updated);
+                    onToast('info', 'Data da prova removida.');
+                  }}
+                  className="px-4 py-2.5 rounded-xl border border-rose-500/40 text-rose-400 text-xs font-bold cursor-pointer"
+                >
+                  Limpar
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={savingExam}
+                onClick={async () => {
+                  if (!examDateInput) {
+                    onToast('error', 'Escolha a data da prova.');
+                    return;
+                  }
+                  setSavingExam(true);
+                  const updated = await dataService.updateExamGoal(
+                    profile,
+                    examNameInput || 'Prova TAF',
+                    examDateInput,
+                  );
+                  setSavingExam(false);
+                  setExamModalOpen(false);
+                  onProfileUpdate(updated);
+                  onToast('success', 'Contagem regressiva atualizada!');
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold uppercase cursor-pointer"
+              >
+                {savingExam ? 'Salvando...' : 'Salvar Data'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
