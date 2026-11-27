@@ -97,4 +97,35 @@ export interface AdminMetrics {
   }>;
 }
 
+export interface SalesWebhookLog {
+  id: string;
+  platform: string;
+  event_type: string;
+  customer_email: string | null;
+  customer_name: string | null;
+  status: string;
+  error_message: string | null;
+  created_at: string;
+}
+
+export interface CommanderNotice {
+  id: number;
+  title: string;
+  message: string;
+  active: boolean;
+  updated_at?: string;
+}
+
+export type MilestoneDay = 1 | 30 | 60 | 90;
+
+export interface ProgressMilestone {
+  id: string;
+  user_id: string;
+  milestone_day: MilestoneDay;
+  photo_url: string | null;
+  weight_kg: number | null;
+  note: string | null;
+  recorded_at: string;
+}
+
 export type AppTab = 'mission' | 'calendar' | 'library' | 'community' | 'tools' | 'profile' | 'admin';

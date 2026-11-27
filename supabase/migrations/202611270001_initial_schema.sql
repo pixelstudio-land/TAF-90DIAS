@@ -113,6 +113,27 @@ CREATE TABLE IF NOT EXISTS public.sales_webhook_logs (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- 8. Aviso Fixo do Comandante (Comunicado Global)
+CREATE TABLE IF NOT EXISTS public.commander_notices (
+    id INTEGER PRIMARY KEY DEFAULT 1,
+    title TEXT NOT NULL DEFAULT '',
+    message TEXT NOT NULL DEFAULT '',
+    active BOOLEAN NOT NULL DEFAULT false,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 9. Marcos de Evolucao (Fotos e Peso: Dia 1, 30, 60, 90)
+CREATE TABLE IF NOT EXISTS public.progress_milestones (
+    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+    milestone_day INTEGER NOT NULL CHECK (milestone_day IN (1, 30, 60, 90)),
+    photo_url TEXT,
+    weight_kg NUMERIC(5,2),
+    note TEXT,
+    recorded_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (user_id, milestone_day)
+);
+
 -- ============================================================================
 -- Funções Auxiliares e Triggers
 -- ============================================================================
@@ -188,12 +209,34 @@ ALTER TABLE public.feed_posts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.workout_logs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.taf_assessments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.sales_webhook_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.commander_notices ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.progress_milestones ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Apenas admin consulta logs de vendas" ON public.sales_webhook_logs;
 CREATE POLICY "Apenas admin consulta logs de vendas"
     ON public.sales_webhook_logs FOR SELECT
     TO authenticated
     USING (public.is_admin());
+
+DROP POLICY IF EXISTS "Avisos do comandante visiveis para autenticados" ON public.commander_notices;
+CREATE POLICY "Avisos do comandante visiveis para autenticados"
+    ON public.commander_notices FOR SELECT
+    TO authenticated
+    USING (true);
+
+DROP POLICY IF EXISTS "Apenas admin edita avisos do comandante" ON public.commander_notices;
+CREATE POLICY "Apenas admin edita avisos do comandante"
+    ON public.commander_notices FOR ALL
+    TO authenticated
+    USING (public.is_admin())
+    WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "Usuario gerencia proprios marcos de evolucao" ON public.progress_milestones;
+CREATE POLICY "Usuario gerencia proprios marcos de evolucao"
+    ON public.progress_milestones FOR ALL
+    TO authenticated
+    USING (auth.uid() = user_id OR public.is_admin())
+    WITH CHECK (auth.uid() = user_id OR public.is_admin());
 
 -- PROFILES
 DROP POLICY IF EXISTS "Perfis visíveis para autenticados" ON public.profiles;

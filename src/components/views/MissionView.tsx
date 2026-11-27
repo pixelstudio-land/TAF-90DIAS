@@ -9,6 +9,7 @@ import {
   Crosshair,
   Dumbbell,
   Flame,
+  Megaphone,
   Pause,
   Play,
   Quote,
@@ -20,9 +21,10 @@ import {
   X,
 } from 'lucide-react';
 import { dataService } from '../../services/dataService';
-import type { AppTab, UserProfile, Workout } from '../../types/taf';
+import type { AppTab, CommanderNotice, UserProfile, Workout } from '../../types/taf';
 import { playTimerDoneSound, playVictorySound, vibrate } from '../../utils/audio';
 import {
+  calculateStreak,
   getMilitaryRank,
   getPhaseInfo,
   getTodayIsoDate,
@@ -54,9 +56,12 @@ export function MissionView({
 }: MissionViewProps) {
   const [workout, setWorkout] = useState<Workout | null>(null);
   const [quote, setQuote] = useState<{ title: string; text: string }>({
-    title: 'Doutrina Diária',
-    text: 'A disciplina é a distância entre o que você tem e o que você quer.',
+    title: 'Doutrina Diaria',
+    text: 'A disciplina e a distancia entre o que voce tem e o que voce quer.',
   });
+  const [commanderNotice, setCommanderNotice] = useState<CommanderNotice | null>(null);
+  const [noticeDismissed, setNoticeDismissed] = useState(false);
+  const [streak, setStreak] = useState(0);
   const [loading, setLoading] = useState(true);
   const [workoutOpen, setWorkoutOpen] = useState(false);
 
@@ -93,11 +98,15 @@ export function MissionView({
         ? Promise.resolve(null)
         : dataService.getWorkout(profile.nivel ?? 'INICIANTE', diaTreino),
       dataService.getDailyQuote(profile.dia_atual),
+      dataService.getCommanderNotice(),
+      dataService.getWorkoutLogs(profile.id, profile.dia_atual, profile.nivel),
     ])
-      .then(([wk, qt]) => {
+      .then(([wk, qt, notice, logs]) => {
         if (!active) return;
         setWorkout(wk);
         setQuote(qt);
+        setCommanderNotice(notice);
+        setStreak(calculateStreak(logs, profile.ultimo_treino));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -106,7 +115,7 @@ export function MissionView({
     return () => {
       active = false;
     };
-  }, [profile.dia_atual, profile.nivel, diaTreino, isRestDay]);
+  }, [profile.id, profile.dia_atual, profile.nivel, profile.ultimo_treino, diaTreino, isRestDay]);
 
   // Timer do aquecimento
   useEffect(() => {
@@ -208,6 +217,33 @@ export function MissionView({
 
   return (
     <div className="space-y-5">
+      {/* Aviso Fixo do Comandante */}
+      {commanderNotice?.active && !noticeDismissed && commanderNotice.message && (
+        <div className="tactical-solid rounded-2xl p-4 border-l-4 border-l-amber-500 bg-amber-500/10 flex items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
+              <Megaphone className="w-4 h-4" />
+            </div>
+            <div>
+              <p className="font-heading text-sm uppercase tracking-wider text-amber-400 font-bold">
+                {commanderNotice.title || 'Comunicado do Comandante'}
+              </p>
+              <p className="text-xs sm:text-sm text-slate-300 mt-0.5 leading-relaxed">
+                {commanderNotice.message}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setNoticeDismissed(true)}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 cursor-pointer shrink-0"
+            aria-label="Fechar comunicado"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* Barra de Progresso 90 Dias */}
       <div className="tactical-solid rounded-2xl p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -225,9 +261,9 @@ export function MissionView({
             >
               {rank.label}
             </span>
-            {profile.ultimo_treino && (
+            {(streak > 0 || profile.ultimo_treino) && (
               <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/30 flex items-center gap-1">
-                <Flame className="w-3.5 h-3.5" /> Ativo
+                <Flame className="w-3.5 h-3.5" /> {Math.max(1, streak)}d sequencia
               </span>
             )}
           </div>

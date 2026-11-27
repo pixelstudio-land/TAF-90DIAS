@@ -1,10 +1,19 @@
-import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Camera, CloudUpload, Download, KeyRound, RotateCcw, Upload } from 'lucide-react';
 import { getSupabaseClient } from '../../lib/supabase';
 import { dataService } from '../../services/dataService';
-import type { DataMode, NivelTreino, TafAssessment, UserProfile } from '../../types/taf';
-import { getMilitaryRank } from '../../utils/score';
+import type {
+  DataMode,
+  NivelTreino,
+  ProgressMilestone,
+  TafAssessment,
+  UserProfile,
+  WorkoutLog,
+} from '../../types/taf';
+import { calculateStreak, getMilitaryRank, getUnlockedMedals } from '../../utils/score';
 import { EvolutionChart } from '../charts/EvolutionChart';
+import { MedalsShowcase } from '../profile/MedalsShowcase';
+import { MilestoneCompare } from '../profile/MilestoneCompare';
 import { Avatar } from '../ui/Avatar';
 
 interface ProfileViewProps {
@@ -24,6 +33,8 @@ export function ProfileView({
   const [nivel, setNivel] = useState<NivelTreino>(profile.nivel ?? 'INICIANTE');
   const [tempAvatar, setTempAvatar] = useState<string | null>(null);
   const [assessments, setAssessments] = useState<TafAssessment[]>([]);
+  const [logs, setLogs] = useState<WorkoutLog[]>([]);
+  const [milestones, setMilestones] = useState<ProgressMilestone[]>([]);
   const [saving, setSaving] = useState(false);
   const [newPassword, setNewPassword] = useState('');
   const [savingPass, setSavingPass] = useState(false);
@@ -31,8 +42,26 @@ export function ProfileView({
   useEffect(() => {
     setNome(profile.nome);
     setNivel(profile.nivel ?? 'INICIANTE');
-    dataService.getAssessments(profile.id).then(setAssessments);
+    Promise.all([
+      dataService.getAssessments(profile.id),
+      dataService.getWorkoutLogs(profile.id, profile.dia_atual, profile.nivel),
+      dataService.getMilestones(profile.id),
+    ]).then(([a, l, m]) => {
+      setAssessments(a);
+      setLogs(l);
+      setMilestones(m);
+    });
   }, [profile]);
+
+  const streak = useMemo(
+    () => calculateStreak(logs, profile.ultimo_treino),
+    [logs, profile.ultimo_treino],
+  );
+
+  const medals = useMemo(
+    () => getUnlockedMedals({ profile, logs, assessments, streak }),
+    [profile, logs, assessments, streak],
+  );
 
   const handleImagePick = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -61,7 +90,7 @@ export function ProfileView({
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
     if (!nome.trim()) {
-      onToast('error', 'O Nome de Guerra não pode ficar em branco.');
+      onToast('error', 'O Nome de Guerra nao pode ficar em branco.');
       return;
     }
 
@@ -124,7 +153,7 @@ export function ProfileView({
         onProfileUpdate(restored);
         onToast('success', 'Backup restaurado neste navegador!');
       } catch (err) {
-        onToast('error', err instanceof Error ? err.message : 'Arquivo inválido.');
+        onToast('error', err instanceof Error ? err.message : 'Arquivo invalido.');
       }
     };
     reader.readAsText(file);
@@ -136,7 +165,7 @@ export function ProfileView({
     <div className="space-y-5">
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* Identidade Militar */}
-        <form onSubmit={handleSave} className="tactical-solid rounded-2xl p-6 space-y-5 text-center">
+        <form onSubmit={handleSave} className="tactical-solid rounded-2xl p-6 space-y-5 text-center h-fit">
           <div className="flex flex-col items-center gap-3">
             <Avatar src={tempAvatar || profile.avatar_url} name={nome} size="lg" />
             <span
@@ -165,22 +194,22 @@ export function ProfileView({
                 type="text"
                 value={nome}
                 onChange={(e) => setNome(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/60 border border-slate-700/60 text-sm outline-none focus:border-blue-500"
+                className="w-full px-3.5 py-2.5 rounded-xl tactical-input text-sm outline-none focus:border-blue-500"
               />
             </div>
 
             <div>
               <label className="text-[11px] font-bold uppercase text-slate-400 block mb-1">
-                Nível do Protocolo
+                Nivel do Protocolo
               </label>
               <select
                 value={nivel}
                 onChange={(e) => setNivel(e.target.value as NivelTreino)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/60 border border-slate-700/60 text-sm outline-none focus:border-blue-500"
+                className="w-full px-3.5 py-2.5 rounded-xl tactical-input text-sm outline-none focus:border-blue-500"
               >
                 <option value="INICIANTE">INICIANTE</option>
-                <option value="INTERMEDIARIO">INTERMEDIÁRIO</option>
-                <option value="AVANCADO">AVANÇADO</option>
+                <option value="INTERMEDIARIO">INTERMEDIARIO</option>
+                <option value="AVANCADO">AVANCADO</option>
               </select>
             </div>
           </div>
@@ -250,19 +279,26 @@ export function ProfileView({
           )}
         </form>
 
-        {/* Gráficos e Histórico de Avaliações */}
-        <div className="lg:col-span-2 space-y-4">
+        {/* Graficos e Historico de Avaliacoes */}
+        <div className="lg:col-span-2 space-y-5">
+          <MedalsShowcase medals={medals} streak={streak} />
           <EvolutionChart assessments={assessments} />
+          <MilestoneCompare
+            userId={profile.id}
+            milestones={milestones}
+            onUpdated={setMilestones}
+            onToast={onToast}
+          />
 
           {assessments.length > 0 && (
             <div className="tactical-solid rounded-2xl p-5 space-y-3">
-              <h4 className="font-heading text-base uppercase">Avaliações Registradas</h4>
+              <h4 className="font-heading text-base uppercase">Avaliacoes Registradas</h4>
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-left">
                   <thead className="text-slate-400 border-b border-slate-800 uppercase">
                     <tr>
                       <th className="py-2 pr-3">Marco</th>
-                      <th className="py-2 pr-3">Flexões</th>
+                      <th className="py-2 pr-3">Flexoes</th>
                       <th className="py-2 pr-3">Abs</th>
                       <th className="py-2 pr-3">Barra</th>
                       <th className="py-2 pr-3">Corrida 2km</th>

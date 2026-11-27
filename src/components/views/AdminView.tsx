@@ -5,6 +5,8 @@ import {
   Download,
   Edit3,
   ImageOff,
+  Megaphone,
+  RefreshCw,
   Save,
   Search,
   ShieldAlert,
@@ -16,7 +18,13 @@ import {
 } from 'lucide-react';
 import { APP_CONFIG } from '../../lib/supabase';
 import { dataService } from '../../services/dataService';
-import type { AdminMetrics, NivelTreino, UserProfile, Workout } from '../../types/taf';
+import type {
+  AdminMetrics,
+  NivelTreino,
+  SalesWebhookLog,
+  UserProfile,
+  Workout,
+} from '../../types/taf';
 
 interface AdminViewProps {
   onToast: (type: 'success' | 'error' | 'info', text: string) => void;
@@ -59,6 +67,16 @@ export function AdminView({ onToast }: AdminViewProps) {
   const [cntText, setCntText] = useState('');
   const [cntLoaded, setCntLoaded] = useState(false);
 
+  // Aviso Fixo do Comandante
+  const [noticeTitle, setNoticeTitle] = useState('Comunicado do Comandante');
+  const [noticeMsg, setNoticeMsg] = useState('');
+  const [noticeActive, setNoticeActive] = useState(false);
+  const [savingNotice, setSavingNotice] = useState(false);
+
+  // Monitor de Vendas
+  const [salesLogs, setSalesLogs] = useState<SalesWebhookLog[]>([]);
+  const [loadingSales, setLoadingSales] = useState(false);
+
   const loadUsersAndMetrics = async (q = searchQuery) => {
     const [m, u] = await Promise.all([
       dataService.adminGetMetrics(),
@@ -68,9 +86,47 @@ export function AdminView({ onToast }: AdminViewProps) {
     setUsers(u);
   };
 
+  const loadAdminExtras = async () => {
+    setLoadingSales(true);
+    try {
+      const [notice, logs] = await Promise.all([
+        dataService.getCommanderNotice(),
+        dataService.adminGetSalesLogs(),
+      ]);
+      if (notice) {
+        setNoticeTitle(notice.title || 'Comunicado do Comandante');
+        setNoticeMsg(notice.message || '');
+        setNoticeActive(Boolean(notice.active));
+      }
+      setSalesLogs(logs);
+    } finally {
+      setLoadingSales(false);
+    }
+  };
+
   useEffect(() => {
     loadUsersAndMetrics('');
+    loadAdminExtras();
   }, []);
+
+  const handleSaveNotice = async () => {
+    setSavingNotice(true);
+    try {
+      await dataService.adminSaveCommanderNotice({
+        title: noticeTitle,
+        message: noticeMsg,
+        active: noticeActive,
+      });
+      onToast(
+        'success',
+        noticeActive ? 'Comunicado fixado na tela de todos os alunos!' : 'Comunicado desativado.',
+      );
+    } catch {
+      onToast('error', 'Erro ao salvar comunicado (verifique se a migration foi executada).');
+    } finally {
+      setSavingNotice(false);
+    }
+  };
 
   const handleSearch = (e: FormEvent) => {
     e.preventDefault();
@@ -519,15 +575,65 @@ export function AdminView({ onToast }: AdminViewProps) {
         </div>
       </div>
 
-      {/* Webhook Universal de Vendas & E-mail */}
-      <div className="tactical-solid rounded-2xl p-5 space-y-3 border-l-4 border-l-amber-500">
+      {/* Aviso Fixo do Comandante */}
+      <div className="tactical-solid rounded-2xl p-5 space-y-3 border-l-4 border-l-blue-500">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h4 className="font-heading text-lg uppercase text-blue-400 flex items-center gap-2">
+            <Megaphone className="w-5 h-5" /> Aviso Fixo do Comandante (Todos os Alunos)
+          </h4>
+          <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+            <input
+              type="checkbox"
+              checked={noticeActive}
+              onChange={(e) => setNoticeActive(e.target.checked)}
+              className="w-4 h-4 accent-blue-500 rounded"
+            />
+            Exibir no topo do app
+          </label>
+        </div>
+        <input
+          type="text"
+          value={noticeTitle}
+          onChange={(e) => setNoticeTitle(e.target.value)}
+          placeholder="Titulo do comunicado"
+          className="w-full px-3.5 py-2.5 rounded-xl tactical-input text-sm"
+        />
+        <textarea
+          rows={2}
+          value={noticeMsg}
+          onChange={(e) => setNoticeMsg(e.target.value)}
+          placeholder="Ex: Live de revisao de barra e corrida neste sabado as 10h!"
+          className="w-full px-3.5 py-2.5 rounded-xl tactical-input text-sm"
+        />
+        <button
+          type="button"
+          disabled={savingNotice}
+          onClick={handleSaveNotice}
+          className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold uppercase tracking-wider cursor-pointer disabled:opacity-60"
+        >
+          {savingNotice ? 'Salvando...' : 'Publicar Comunicado'}
+        </button>
+      </div>
+
+      {/* Webhook Universal de Vendas & Monitor */}
+      <div className="tactical-solid rounded-2xl p-5 space-y-4 border-l-4 border-l-amber-500">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h4 className="font-heading text-lg uppercase text-amber-400 flex items-center gap-2">
-            <Webhook className="w-5 h-5" /> Automacao de Vendas e E-mail (Multi-Plataforma)
+            <Webhook className="w-5 h-5" /> Automacao de Vendas e Monitor de Webhooks
           </h4>
-          <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-amber-500/15 text-amber-300 border border-amber-500/30">
-            Pronto para plugar
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-amber-500/15 text-amber-300 border border-amber-500/30">
+              Pronto para plugar
+            </span>
+            <button
+              type="button"
+              onClick={loadAdminExtras}
+              className="p-2 rounded-xl tactical-subcard hover:border-amber-500/40 cursor-pointer"
+              title="Atualizar logs de vendas"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loadingSales ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
         </div>
         <p className="text-xs text-slate-400 leading-relaxed">
           Quando o Ricardo definir a nova conta de vendas (Hotmart, Kiwify, Kirvano, Cakto, Eduzz, Greenn ou outro checkout), aponte o webhook de compras para a URL abaixo e configure os segredos (RESEND_API_KEY, EMAIL_FROM, WEBHOOK_SECRET) no Supabase:
@@ -551,6 +657,48 @@ export function AdminView({ onToast }: AdminViewProps) {
             >
               <Copy className="w-3.5 h-3.5" /> Copiar
             </button>
+          )}
+        </div>
+
+        <div className="space-y-2 pt-2 border-t border-slate-800/60">
+          <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+            Ultimos Eventos Recebidos
+          </p>
+          {salesLogs.length === 0 ? (
+            <p className="text-xs text-slate-400">
+              Nenhum evento de compra ou reembolso registrado ainda.
+            </p>
+          ) : (
+            <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+              {salesLogs.map((log) => {
+                const badgeClass =
+                  log.status === 'approved'
+                    ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                    : log.status === 'refunded'
+                      ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                      : 'bg-amber-500/15 text-amber-400 border-amber-500/30';
+
+                return (
+                  <div
+                    key={log.id}
+                    className="p-3 rounded-xl tactical-subcard flex flex-wrap items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-semibold truncate">
+                        {log.customer_name || 'Comprador'} ({log.customer_email || 'sem e-mail'})
+                      </p>
+                      <p className="text-[11px] text-slate-400">
+                        {log.platform.toUpperCase()} • {log.event_type} •{' '}
+                        {new Date(log.created_at).toLocaleString('pt-BR')}
+                      </p>
+                    </div>
+                    <span className={`px-2.5 py-0.5 rounded-full border text-[10px] font-bold uppercase ${badgeClass}`}>
+                      {log.status}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           )}
         </div>
       </div>

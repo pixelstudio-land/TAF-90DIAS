@@ -12,11 +12,15 @@ import {
 } from '../lib/supabase';
 import type {
   AdminMetrics,
+  CommanderNotice,
   DailyContent,
   DataMode,
   FeedPost,
+  MilestoneDay,
   NivelTreino,
+  ProgressMilestone,
   RankEntry,
+  SalesWebhookLog,
   TafAssessment,
   UserProfile,
   Workout,
@@ -1054,5 +1058,229 @@ export const dataService = {
     }
 
     return { message: (data as { message?: string })?.message || 'Recruta cadastrado na nuvem!' };
+  },
+
+  async getCommanderNotice(): Promise<CommanderNotice | null> {
+    const localKey = 'taf_commander_notice';
+    if (this.getMode() === 'local') {
+      try {
+        const raw = localStorage.getItem(localKey);
+        return raw ? (JSON.parse(raw) as CommanderNotice) : null;
+      } catch {
+        return null;
+      }
+    }
+
+    const sb = getSupabaseClient();
+    if (sb) {
+      try {
+        const { data, error } = await sb
+          .from('commander_notices')
+          .select('*')
+          .eq('id', 1)
+          .single();
+        if (!error && data) {
+          localStorage.setItem(localKey, JSON.stringify(data));
+          return data as CommanderNotice;
+        }
+      } catch {
+        // fallback local caso tabela ainda nao exista
+      }
+    }
+
+    try {
+      const raw = localStorage.getItem(localKey);
+      return raw ? (JSON.parse(raw) as CommanderNotice) : null;
+    } catch {
+      return null;
+    }
+  },
+
+  async adminSaveCommanderNotice(notice: Omit<CommanderNotice, 'id'>): Promise<CommanderNotice> {
+    const payload: CommanderNotice = {
+      id: 1,
+      title: notice.title.trim(),
+      message: notice.message.trim(),
+      active: notice.active,
+      updated_at: new Date().toISOString(),
+    };
+    localStorage.setItem('taf_commander_notice', JSON.stringify(payload));
+
+    if (this.getMode() === 'local') return payload;
+
+    const sb = getSupabaseClient();
+    if (!sb) return payload;
+
+    const { data, error } = await sb
+      .from('commander_notices')
+      .upsert(payload)
+      .select()
+      .single();
+    if (error) throw error;
+    return (data as CommanderNotice) ?? payload;
+  },
+
+  async adminGetSalesLogs(): Promise<SalesWebhookLog[]> {
+    if (this.getMode() === 'local') {
+      return [
+        {
+          id: 'demo-sale-1',
+          platform: 'hotmart',
+          event_type: 'PURCHASE_APPROVED',
+          customer_email: 'recruta.novo@exemplo.com',
+          customer_name: 'Carlos Eduardo',
+          status: 'approved',
+          error_message: null,
+          created_at: new Date(Date.now() - 3600000).toISOString(),
+        },
+        {
+          id: 'demo-sale-2',
+          platform: 'kirvano',
+          event_type: 'waiting_payment',
+          customer_email: 'ana.silva@exemplo.com',
+          customer_name: 'Ana Silva',
+          status: 'waiting_payment',
+          error_message: null,
+          created_at: new Date(Date.now() - 10800000).toISOString(),
+        },
+      ];
+    }
+
+    const sb = getSupabaseClient();
+    if (!sb) return [];
+
+    try {
+      const { data, error } = await sb
+        .from('sales_webhook_logs')
+        .select('id, platform, event_type, customer_email, customer_name, status, error_message, created_at')
+        .order('created_at', { ascending: false })
+        .limit(25);
+      if (error || !data) return [];
+      return data as SalesWebhookLog[];
+    } catch {
+      return [];
+    }
+  },
+
+  async getMilestones(userId: string): Promise<ProgressMilestone[]> {
+    const cacheKey = `taf_milestones_${userId}`;
+    const readCached = (): ProgressMilestone[] => {
+      try {
+        const raw = localStorage.getItem(cacheKey);
+        return raw ? (JSON.parse(raw) as ProgressMilestone[]) : [];
+      } catch {
+        return [];
+      }
+    };
+
+    if (this.getMode() === 'local') {
+      return readCached().sort((a, b) => a.milestone_day - b.milestone_day);
+    }
+
+    const sb = getSupabaseClient();
+    if (sb) {
+      try {
+        const { data, error } = await sb
+          .from('progress_milestones')
+          .select('*')
+          .eq('user_id', userId)
+          .order('milestone_day', { ascending: true });
+        if (!error && data) {
+          localStorage.setItem(cacheKey, JSON.stringify(data));
+          return data as ProgressMilestone[];
+        }
+      } catch {
+        // fallback cache local
+      }
+    }
+
+    return readCached().sort((a, b) => a.milestone_day - b.milestone_day);
+  },
+
+  async saveMilestone(
+    userId: string,
+    input: {
+      milestone_day: MilestoneDay;
+      photoDataUrl?: string | null;
+      existingPhotoUrl?: string | null;
+      weight_kg?: number | null;
+      note?: string | null;
+    },
+  ): Promise<ProgressMilestone> {
+    const cacheKey = `taf_milestones_${userId}`;
+    let finalPhoto = input.existingPhotoUrl ?? null;
+
+    if (this.getMode() === 'local') {
+      if (input.photoDataUrl) finalPhoto = input.photoDataUrl;
+    } else {
+      const sb = getSupabaseClient();
+      if (sb && input.photoDataUrl) {
+        try {
+          const res = await fetch(input.photoDataUrl);
+          const blob = await res.blob();
+          const fileName = `milestone_${userId}_d${input.milestone_day}_${Date.now()}.jpg`;
+          const { data: upData, error: upError } = await sb.storage
+            .from('avatars')
+            .upload(fileName, blob, { upsert: true });
+          if (!upError && upData) {
+            const { data: pub } = sb.storage.from('avatars').getPublicUrl(upData.path);
+            finalPhoto = pub.publicUrl;
+          }
+        } catch {
+          finalPhoto = input.photoDataUrl;
+        }
+      } else if (input.photoDataUrl) {
+        finalPhoto = input.photoDataUrl;
+      }
+    }
+
+    const item: ProgressMilestone = {
+      id: `ms-${userId}-${input.milestone_day}`,
+      user_id: userId,
+      milestone_day: input.milestone_day,
+      photo_url: finalPhoto,
+      weight_kg: input.weight_kg ?? null,
+      note: input.note?.trim() || null,
+      recorded_at: new Date().toISOString(),
+    };
+
+    try {
+      const raw = localStorage.getItem(cacheKey);
+      const list = raw ? (JSON.parse(raw) as ProgressMilestone[]) : [];
+      const next = [...list.filter((m) => m.milestone_day !== input.milestone_day), item].sort(
+        (a, b) => a.milestone_day - b.milestone_day,
+      );
+      localStorage.setItem(cacheKey, JSON.stringify(next));
+    } catch {
+      // ignora erro de quota
+    }
+
+    if (this.getMode() !== 'local') {
+      const sb = getSupabaseClient();
+      if (sb) {
+        try {
+          const { data } = await sb
+            .from('progress_milestones')
+            .upsert(
+              {
+                user_id: userId,
+                milestone_day: input.milestone_day,
+                photo_url: finalPhoto,
+                weight_kg: input.weight_kg ?? null,
+                note: input.note?.trim() || null,
+                recorded_at: item.recorded_at,
+              },
+              { onConflict: 'user_id,milestone_day' },
+            )
+            .select()
+            .single();
+          if (data) return data as ProgressMilestone;
+        } catch {
+          // ja salvo no cache local
+        }
+      }
+    }
+
+    return item;
   },
 };
