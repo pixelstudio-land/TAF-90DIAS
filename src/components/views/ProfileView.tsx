@@ -1,5 +1,6 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Camera, CloudUpload, Download, RotateCcw, Upload } from 'lucide-react';
+import { Camera, CloudUpload, Download, KeyRound, RotateCcw, Upload } from 'lucide-react';
+import { getSupabaseClient } from '../../lib/supabase';
 import { dataService } from '../../services/dataService';
 import type { DataMode, NivelTreino, TafAssessment, UserProfile } from '../../types/taf';
 import { getMilitaryRank } from '../../utils/score';
@@ -24,6 +25,8 @@ export function ProfileView({
   const [tempAvatar, setTempAvatar] = useState<string | null>(null);
   const [assessments, setAssessments] = useState<TafAssessment[]>([]);
   const [saving, setSaving] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [savingPass, setSavingPass] = useState(false);
 
   useEffect(() => {
     setNome(profile.nome);
@@ -79,6 +82,24 @@ export function ProfileView({
     const fresh = dataService.resetLocalDemo();
     onProfileUpdate(fresh);
     onToast('info', 'Dados locais restaurados para o estado inicial.');
+  };
+
+  const handleChangePassword = async () => {
+    if (newPassword.trim().length < 6) {
+      onToast('error', 'A nova senha precisa ter pelo menos 6 caracteres.');
+      return;
+    }
+    const sb = getSupabaseClient();
+    if (!sb) return;
+    setSavingPass(true);
+    const { error } = await sb.auth.updateUser({ password: newPassword.trim() });
+    setSavingPass(false);
+    if (error) {
+      onToast('error', error.message || 'Erro ao alterar senha.');
+      return;
+    }
+    setNewPassword('');
+    onToast('success', 'Senha atualizada com sucesso!');
   };
 
   const handleExportBackup = () => {
@@ -170,8 +191,33 @@ export function ProfileView({
             className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-heading tracking-wider uppercase text-sm font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
           >
             <CloudUpload className="w-4 h-4" />
-            {saving ? 'Salvando...' : 'Gravar Alterações'}
+            {saving ? 'Salvando...' : 'Gravar Alteracoes'}
           </button>
+
+          {mode === 'supabase' && (
+            <div className="pt-3 border-t border-slate-800 space-y-2 text-left">
+              <label className="text-[11px] font-bold uppercase text-slate-400 flex items-center gap-1.5">
+                <KeyRound className="w-3.5 h-3.5 text-blue-400" /> Alterar Senha
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Nova senha (min. 6)"
+                  className="flex-1 px-3 py-2 rounded-xl tactical-input text-xs outline-none focus:border-blue-500"
+                />
+                <button
+                  type="button"
+                  disabled={savingPass}
+                  onClick={handleChangePassword}
+                  className="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                >
+                  {savingPass ? '...' : 'Trocar'}
+                </button>
+              </div>
+            </div>
+          )}
 
           {mode === 'local' && (
             <div className="pt-3 border-t border-slate-800 space-y-2">

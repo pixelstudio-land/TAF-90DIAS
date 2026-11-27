@@ -2,9 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   BookOpen,
   CalendarDays,
-  Cloud,
   Compass,
-  HardDrive,
+  KeyRound,
   LogOut,
   Moon,
   Shield,
@@ -25,6 +24,7 @@ import { LibraryView } from './components/views/LibraryView';
 import { MissionView } from './components/views/MissionView';
 import { ProfileView } from './components/views/ProfileView';
 import { ToolsView } from './components/views/ToolsView';
+import { getSupabaseClient } from './lib/supabase';
 import { dataService } from './services/dataService';
 import type { AppTab, DataMode, UserProfile } from './types/taf';
 import { getMilitaryRank } from './utils/score';
@@ -40,12 +40,17 @@ export function App() {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
 
+  // Modal de redefinicao de senha ao abrir link de recuperacao
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [savingPassword, setSavingPassword] = useState(false);
+
   const pushToast = useCallback((type: ToastMessage['type'], text: string) => {
     const id = `${Date.now()}-${Math.random()}`;
     setToasts((prev) => [...prev, { id, type, text }]);
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 4200);
+    }, 4500);
   }, []);
 
   useEffect(() => {
@@ -56,6 +61,17 @@ export function App() {
     }
     localStorage.setItem('taf_theme', theme);
   }, [theme]);
+
+  useEffect(() => {
+    const sb = getSupabaseClient();
+    if (!sb) return;
+    const { data: sub } = sb.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setRecoveryOpen(true);
+      }
+    });
+    return () => sub.subscription.unsubscribe();
+  }, []);
 
   useEffect(() => {
     setBooting(true);
@@ -78,7 +94,26 @@ export function App() {
     setLogoutConfirmOpen(false);
     await dataService.logout();
     setProfile(null);
-    pushToast('info', 'Você saiu do Quartel.');
+    pushToast('info', 'Voce saiu do Quartel.');
+  };
+
+  const handleRecoverySave = async () => {
+    if (newPassword.trim().length < 6) {
+      pushToast('error', 'A nova senha precisa ter no minimo 6 caracteres.');
+      return;
+    }
+    const sb = getSupabaseClient();
+    if (!sb) return;
+    setSavingPassword(true);
+    const { error } = await sb.auth.updateUser({ password: newPassword.trim() });
+    setSavingPassword(false);
+    if (error) {
+      pushToast('error', error.message || 'Erro ao atualizar a senha.');
+      return;
+    }
+    setRecoveryOpen(false);
+    setNewPassword('');
+    pushToast('success', 'Senha atualizada com sucesso!');
   };
 
   if (booting) {
@@ -134,7 +169,7 @@ export function App() {
   }
 
   const navItems: Array<{ id: AppTab; label: string; icon: typeof Target }> = [
-    { id: 'mission', label: 'Missão', icon: Target },
+    { id: 'mission', label: 'Missao', icon: Target },
     { id: 'calendar', label: '90 Dias', icon: CalendarDays },
     { id: 'library', label: 'Aulas', icon: BookOpen },
     { id: 'community', label: 'Tropa', icon: Users },
@@ -180,10 +215,11 @@ export function App() {
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className={`w-full px-3.5 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-3 transition cursor-pointer ${active
+                  className={`w-full px-3.5 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-3 transition cursor-pointer ${
+                    active
                       ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/20'
-                      : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
-                    }`}
+                      : 'text-slate-400 hover:bg-blue-500/10'
+                  }`}
                 >
                   <Icon className="w-4 h-4" />
                   {item.label}
@@ -193,43 +229,27 @@ export function App() {
           </nav>
         </div>
 
-        <div className="space-y-3 pt-4 border-t border-slate-800/60">
-          <div className="px-3 py-2 rounded-xl bg-slate-900/50 border border-slate-800 flex items-center gap-2 text-xs">
-            {mode === 'local' ? (
-              <>
-                <HardDrive className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span className="text-emerald-300 font-semibold">100% Local (Offline)</span>
-              </>
-            ) : (
-              <>
-                <Cloud className="w-4 h-4 text-blue-400 shrink-0" />
-                <span className="text-blue-300 font-semibold">Supabase Nuvem</span>
-              </>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-              className="flex-1 py-2 rounded-xl tactical-solid text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-              {theme === 'dark' ? 'Claro' : 'Escuro'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setLogoutConfirmOpen(true)}
-              className="p-2 rounded-xl tactical-solid text-rose-400 hover:bg-rose-500/15 cursor-pointer"
-              title="Sair"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
-          </div>
+        <div className="pt-4 border-t border-slate-800/60 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+            className="flex-1 py-2.5 rounded-xl tactical-solid text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer hover:border-blue-500/40"
+          >
+            {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+            {theme === 'dark' ? 'Modo Claro' : 'Modo Escuro'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setLogoutConfirmOpen(true)}
+            className="p-2.5 rounded-xl tactical-solid text-rose-400 hover:bg-rose-500/10 cursor-pointer"
+            title="Sair"
+          >
+            <LogOut className="w-4 h-4" />
+          </button>
         </div>
       </aside>
 
-      {/* Conteúdo Principal */}
+      {/* Conteudo Principal */}
       <div className="flex-1 md:pl-64 pb-24 md:pb-10">
         <header className="sticky top-0 z-20 tactical-card border-b border-slate-800/60 px-4 sm:px-8 py-3.5 flex items-center justify-between gap-4">
           <button
@@ -250,7 +270,11 @@ export function App() {
                 </span>
               </div>
               <p className="text-[11px] text-slate-400">
-                {mode === 'local' ? 'Modo Local / GitHub Pages (Offline)' : 'Sincronizado na Nuvem'}
+                {mode === 'local'
+                  ? 'Modo Local (Teste Offline)'
+                  : profile.role === 'admin'
+                    ? 'Painel de Comando'
+                    : `Dia ${profile.dia_atual} de 90`}
               </p>
             </div>
           </button>
@@ -314,8 +338,9 @@ export function App() {
               key={item.id}
               type="button"
               onClick={() => setActiveTab(item.id)}
-              className={`flex flex-col items-center gap-0.5 py-1.5 px-2.5 rounded-xl text-[10px] font-semibold cursor-pointer ${active ? 'text-blue-400' : 'text-slate-400'
-                }`}
+              className={`flex flex-col items-center gap-0.5 py-1.5 px-2.5 rounded-xl text-[10px] font-semibold cursor-pointer ${
+                active ? 'text-blue-400' : 'text-slate-400'
+              }`}
             >
               <Icon className="w-5 h-5" />
               <span>{item.label}</span>
@@ -326,8 +351,9 @@ export function App() {
           <button
             type="button"
             onClick={() => setActiveTab('admin')}
-            className={`flex flex-col items-center gap-0.5 py-1.5 px-2.5 rounded-xl text-[10px] font-semibold cursor-pointer ${activeTab === 'admin' ? 'text-amber-400' : 'text-slate-400'
-              }`}
+            className={`flex flex-col items-center gap-0.5 py-1.5 px-2.5 rounded-xl text-[10px] font-semibold cursor-pointer ${
+              activeTab === 'admin' ? 'text-amber-400' : 'text-slate-400'
+            }`}
           >
             <Shield className="w-5 h-5" />
             <span>Admin</span>
@@ -338,12 +364,50 @@ export function App() {
       <ConfirmModal
         open={logoutConfirmOpen}
         title="Desconectar do Quartel"
-        message="Deseja encerrar sua sessão neste dispositivo?"
+        message="Deseja encerrar sua sessao neste dispositivo?"
         confirmLabel="Sair"
         danger
         onConfirm={handleLogout}
         onCancel={() => setLogoutConfirmOpen(false)}
       />
+
+      {recoveryOpen && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="tactical-solid rounded-3xl max-w-md w-full p-6 space-y-4">
+            <div className="flex items-center gap-2.5">
+              <KeyRound className="w-5 h-5 text-blue-400" />
+              <h3 className="font-heading text-xl uppercase">Definir Nova Senha</h3>
+            </div>
+            <p className="text-xs text-slate-400">
+              Escolha sua nova senha de acesso (minimo 6 caracteres).
+            </p>
+            <input
+              type="password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Nova senha"
+              className="w-full px-4 py-3 rounded-xl tactical-input text-sm outline-none"
+            />
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setRecoveryOpen(false)}
+                className="flex-1 py-2.5 rounded-xl border border-slate-700 text-xs font-semibold cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={savingPassword}
+                onClick={handleRecoverySave}
+                className="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold uppercase cursor-pointer"
+              >
+                {savingPassword ? 'Salvando...' : 'Salvar Senha'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

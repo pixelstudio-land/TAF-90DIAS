@@ -196,13 +196,13 @@ export function ToolsView({ profile, onToast }: ToolsViewProps) {
             </div>
             <div className="text-sm text-slate-300 space-y-2.5 leading-relaxed">
               <p>
-                <strong className="text-white">Pré-Treino (40 min antes):</strong> Carboidrato rápido
+                <strong className="font-bold">Pre-Treino (40 min antes):</strong> Carboidrato rapido
                 (1 Banana + Mel ou Doce de Leite).
               </p>
               <div className="h-px bg-slate-800" />
               <p>
-                <strong className="text-white">Pós-Treino (Recuperação):</strong> Proteína alta +
-                carboidrato complexo (Arroz + Feijão + Frango ou Iogurte Integral com Whey).
+                <strong className="font-bold">Pos-Treino (Recuperacao):</strong> Proteina alta +
+                carboidrato complexo (Arroz + Feijao + Frango ou Iogurte Integral com Whey).
               </p>
             </div>
           </div>

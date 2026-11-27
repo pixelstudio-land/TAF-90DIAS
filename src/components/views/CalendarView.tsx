@@ -128,7 +128,7 @@ export function CalendarView({ profile }: CalendarViewProps) {
               cardStyle = 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300';
             } else if (isCurrent) {
               cardStyle =
-                'bg-blue-600/25 border-blue-400 text-white ring-2 ring-blue-500/40';
+                'bg-blue-600 border-blue-500 text-white ring-2 ring-blue-500/40';
             } else if (isRest) {
               cardStyle = 'bg-sky-500/10 border-sky-500/25 text-sky-300';
             }

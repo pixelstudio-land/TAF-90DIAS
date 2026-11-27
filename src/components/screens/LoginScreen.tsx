@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Cloud, HardDrive, KeyRound, Mail, ShieldCheck, User, UserCheck, UserPlus } from 'lucide-react';
+import { Cloud, HardDrive, KeyRound, Mail, MessageCircle, ShieldCheck, User, UserCheck, UserPlus } from 'lucide-react';
 import { APP_CONFIG, getSupabaseClient } from '../../lib/supabase';
 import { dataService } from '../../services/dataService';
 import type { DataMode, UserProfile } from '../../types/taf';
@@ -24,6 +24,7 @@ export function LoginScreen({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [recoveryHint, setRecoveryHint] = useState(false);
 
   const isLocalhost =
     typeof window !== 'undefined' &&
@@ -52,20 +53,25 @@ export function LoginScreen({
 
   const handleForgotPassword = async () => {
     if (!email.trim()) {
-      onToast('info', 'Digite seu e-mail acima primeiro para receber o link de redefinicao.');
+      onToast('info', 'Digite seu e-mail acima primeiro para recuperar a senha.');
       return;
     }
     const sb = getSupabaseClient();
     if (!sb) {
-      onToast('info', 'Recuperacao de senha disponivel apenas no modo Supabase.');
+      setRecoveryHint(true);
       return;
     }
     const { error } = await sb.auth.resetPasswordForEmail(email.trim(), {
       redirectTo: window.location.origin,
     });
     if (error) {
-      onToast('error', 'Nao foi possivel enviar o e-mail de redefinicao agora.');
+      setRecoveryHint(true);
+      onToast(
+        'info',
+        'Envio automatico de e-mail indisponivel no momento. Use o suporte pelo WhatsApp abaixo.',
+      );
     } else {
+      setRecoveryHint(false);
       onToast('success', 'Link de redefinicao enviado para o seu e-mail.');
     }
   };
@@ -87,6 +93,10 @@ export function LoginScreen({
     }
   };
 
+  const whatsappRecoveryLink = `https://wa.me/${APP_CONFIG.loginSupportWhatsapp}?text=${encodeURIComponent(
+    `Ola! Preciso redefinir minha senha de acesso no Protocolo TAF 90 Dias. Meu e-mail: ${email.trim() || '(informar e-mail)'}`,
+  )}`;
+
   return (
     <div className="min-h-screen flex items-center justify-center p-4 relative overflow-hidden">
       <div className="absolute -top-24 -left-24 w-96 h-96 rounded-full bg-blue-600/20 blur-3xl ambient-blob pointer-events-none" />
@@ -101,11 +111,11 @@ export function LoginScreen({
               className={`flex-1 py-2 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition cursor-pointer ${
                 mode === 'supabase'
                   ? 'bg-blue-600 text-white shadow'
-                  : 'text-slate-400 hover:text-slate-200'
+                  : 'text-slate-400'
               }`}
             >
               <Cloud className="w-3.5 h-3.5" />
-              Nuvem (Supabase)
+              Banco Online
             </button>
             <button
               type="button"
@@ -113,7 +123,7 @@ export function LoginScreen({
               className={`flex-1 py-2 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition cursor-pointer ${
                 mode === 'local'
                   ? 'bg-emerald-600 text-white shadow'
-                  : 'text-slate-400 hover:text-slate-200'
+                  : 'text-slate-400'
               }`}
             >
               <HardDrive className="w-3.5 h-3.5" />
@@ -123,7 +133,7 @@ export function LoginScreen({
         )}
 
         <div className="tactical-card rounded-3xl overflow-hidden shadow-2xl">
-          <div className="relative h-32 w-full overflow-hidden">
+          <div className="relative h-32 w-full overflow-hidden bg-slate-950">
             <img
               src="./images/hero.png"
               alt="Protocolo TAF"
@@ -143,7 +153,7 @@ export function LoginScreen({
                 <h1 className="font-heading text-4xl font-bold tracking-wider leading-none text-white">
                   TAF 90 DIAS
                 </h1>
-                <p className="text-xs text-slate-300 mt-0.5">Do Zero a Aprovacao</p>
+                <p className="text-xs text-slate-200 mt-0.5">Do Zero a Aprovacao</p>
               </div>
             </div>
           </div>
@@ -160,7 +170,7 @@ export function LoginScreen({
                   onChange={(e) => setNome(e.target.value)}
                   placeholder="Ex: Soldado Silva"
                   required
-                  className="w-full px-4 py-3 rounded-xl bg-slate-900/60 border border-slate-700/60 text-sm outline-none focus:border-blue-500 transition"
+                  className="w-full px-4 py-3 rounded-xl tactical-input text-sm outline-none focus:border-blue-500 transition"
                 />
               </div>
             )}
@@ -174,7 +184,7 @@ export function LoginScreen({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="seu@email.com"
-                className="w-full px-4 py-3 rounded-xl bg-slate-900/60 border border-slate-700/60 text-sm outline-none focus:border-blue-500 transition"
+                className="w-full px-4 py-3 rounded-xl tactical-input text-sm outline-none focus:border-blue-500 transition"
               />
             </div>
 
@@ -199,8 +209,24 @@ export function LoginScreen({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••"
-                  className="w-full px-4 py-3 rounded-xl bg-slate-900/60 border border-slate-700/60 text-sm outline-none focus:border-blue-500 transition"
+                  className="w-full px-4 py-3 rounded-xl tactical-input text-sm outline-none focus:border-blue-500 transition"
                 />
+              </div>
+            )}
+
+            {recoveryHint && (
+              <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-2">
+                <p className="text-xs leading-relaxed">
+                  O disparo automatico de recuperacao depende de um e-mail valido e SMTP ativo. Voce pode solicitar sua nova senha direto no suporte:
+                </p>
+                <a
+                  href={whatsappRecoveryLink}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="w-full py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" /> Pedir redefinicao no WhatsApp
+                </a>
               </div>
             )}
 
