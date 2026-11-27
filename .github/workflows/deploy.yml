@@ -1,0 +1,54 @@
+name: Deploy Protocolo TAF para GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Build de producao (Vite + PWA)
+        env:
+          VITE_DATA_MODE: auto
+          VITE_SUPABASE_URL: https://qqlljfoqtlqoxzppmvqx.supabase.co
+          VITE_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFxbGxqZm9xdGxxb3h6cHBtdnF4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ4MDc1NDIsImV4cCI6MjA5MDM4MzU0Mn0.IG9O1wCJh07fwUANKaJCmsBV1naRLkQ--0a9axBWU_U
+        run: npm run build
+
+      - name: Empacotar artefato do GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publicar no GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
