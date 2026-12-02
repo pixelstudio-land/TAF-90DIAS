@@ -64,6 +64,8 @@ CREATE TABLE IF NOT EXISTS public.daily_content (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+ALTER TABLE public.daily_content ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now();
+
 -- 4. Feed Social da Tropa
 CREATE TABLE IF NOT EXISTS public.feed_posts (
     id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
@@ -75,6 +77,23 @@ CREATE TABLE IF NOT EXISTS public.feed_posts (
     curtidas INTEGER NOT NULL DEFAULT 0,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Garantir ON DELETE CASCADE em bancos legados para permitir exclusao/reembolso de usuarios
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'profiles_id_fkey') THEN
+        ALTER TABLE public.profiles DROP CONSTRAINT profiles_id_fkey;
+        ALTER TABLE public.profiles
+            ADD CONSTRAINT profiles_id_fkey
+            FOREIGN KEY (id) REFERENCES auth.users(id) ON DELETE CASCADE;
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'feed_posts_user_id_fkey') THEN
+        ALTER TABLE public.feed_posts DROP CONSTRAINT feed_posts_user_id_fkey;
+        ALTER TABLE public.feed_posts
+            ADD CONSTRAINT feed_posts_user_id_fkey
+            FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+    END IF;
+END $$;
 
 -- 5. Histórico Real de Treinos (Calendário 90 Dias)
 CREATE TABLE IF NOT EXISTS public.workout_logs (
@@ -241,6 +260,10 @@ CREATE POLICY "Usuario gerencia proprios marcos de evolucao"
     WITH CHECK (auth.uid() = user_id OR public.is_admin());
 
 -- PROFILES
+DROP POLICY IF EXISTS "Mestre Edita Alunos" ON public.profiles;
+DROP POLICY IF EXISTS "Usuários podem atualizar o próprio perfil." ON public.profiles;
+DROP POLICY IF EXISTS "Usuários podem ver o próprio perfil." ON public.profiles;
+DROP POLICY IF EXISTS "Visão de Águia Mestre" ON public.profiles;
 DROP POLICY IF EXISTS "Perfis visíveis para autenticados" ON public.profiles;
 CREATE POLICY "Perfis visíveis para autenticados"
     ON public.profiles FOR SELECT
@@ -267,6 +290,9 @@ CREATE POLICY "Admin insere perfis"
     WITH CHECK (auth.uid() = id OR public.is_admin());
 
 -- WORKOUTS
+DROP POLICY IF EXISTS "Leitura Pública Treinos" ON public.workouts;
+DROP POLICY IF EXISTS "Mestre Altera Treinos" ON public.workouts;
+DROP POLICY IF EXISTS "Mestre Edita Treinos" ON public.workouts;
 DROP POLICY IF EXISTS "Treinos visíveis para autenticados" ON public.workouts;
 CREATE POLICY "Treinos visíveis para autenticados"
     ON public.workouts FOR SELECT
@@ -281,6 +307,8 @@ CREATE POLICY "Apenas admin gerencia treinos"
     WITH CHECK (public.is_admin());
 
 -- DAILY CONTENT
+DROP POLICY IF EXISTS "Leitura Pública Mindset" ON public.daily_content;
+DROP POLICY IF EXISTS "Mestre Altera Mindsets" ON public.daily_content;
 DROP POLICY IF EXISTS "Conteúdo diário visível para autenticados" ON public.daily_content;
 CREATE POLICY "Conteúdo diário visível para autenticados"
     ON public.daily_content FOR SELECT
@@ -295,6 +323,9 @@ CREATE POLICY "Apenas admin gerencia conteúdo diário"
     WITH CHECK (public.is_admin());
 
 -- FEED POSTS
+DROP POLICY IF EXISTS "Curtida_Livre" ON public.feed_posts;
+DROP POLICY IF EXISTS "Leitura_Geral" ON public.feed_posts;
+DROP POLICY IF EXISTS "Postagem_Livre" ON public.feed_posts;
 DROP POLICY IF EXISTS "Feed visível para autenticados" ON public.feed_posts;
 CREATE POLICY "Feed visível para autenticados"
     ON public.feed_posts FOR SELECT

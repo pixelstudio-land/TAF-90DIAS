@@ -47,10 +47,28 @@ function normalizePayload(payload: Record<string, unknown>): NormalizedSalePaylo
     };
   }
 
-  // 2. Kiwify / Kirvano / Cakto / Greenn / Generico
-  const customer = (payload.Customer ?? payload.customer ?? payload.buyer ?? payload.client ?? {}) as Record<string, unknown>;
+  // 2. Cakto / Kiwify / Kirvano / Greenn / Generico
+  const dataObj =
+    payload.data && typeof payload.data === 'object'
+      ? (payload.data as Record<string, unknown>)
+      : null;
+
+  const customer = (
+    payload.Customer ??
+    payload.customer ??
+    dataObj?.customer ??
+    dataObj?.buyer ??
+    payload.buyer ??
+    payload.client ??
+    {}
+  ) as Record<string, unknown>;
+
   const email = String(
-    customer.email ?? payload.customer_email ?? payload.email ?? '',
+    customer.email ??
+      payload.customer_email ??
+      dataObj?.customer_email ??
+      payload.email ??
+      '',
   ).trim();
   if (!email) return null;
 
@@ -58,31 +76,87 @@ function normalizePayload(payload: Record<string, unknown>): NormalizedSalePaylo
     payload.order_status ??
       payload.webhook_type ??
       payload.event ??
+      dataObj?.status ??
       payload.status ??
       'unknown',
   ).toLowerCase();
 
   const platform = String(
     payload.platform ??
-      (payload.Customer ? 'kiwify' : payload.sale_id ? 'kirvano' : 'generic'),
+      (payload.Customer
+        ? 'kiwify'
+        : dataObj?.customer && typeof payload.event === 'string'
+          ? 'cakto'
+          : payload.sale_id
+            ? 'kirvano'
+            : 'generic'),
   ).toLowerCase();
 
   let action: NormalizedAction = 'ignored';
-  if (['paid', 'approved', 'completed', 'active', 'sale_approved', 'order_approved'].includes(rawEvent)) {
+  if (
+    [
+      'paid',
+      'approved',
+      'completed',
+      'active',
+      'sale_approved',
+      'order_approved',
+      'purchase_approved',
+      'subscription_renewed',
+      'subscription_created',
+    ].includes(rawEvent)
+  ) {
     action = 'approved';
-  } else if (['refunded', 'chargeback', 'canceled', 'cancelled', 'expired', 'subscription_canceled'].includes(rawEvent)) {
+  } else if (
+    [
+      'refunded',
+      'refund',
+      'chargeback',
+      'canceled',
+      'cancelled',
+      'expired',
+      'subscription_canceled',
+      'subscription_cancelled',
+    ].includes(rawEvent)
+  ) {
     action = 'refunded';
-  } else if (['waiting_payment', 'pending', 'pix_generated', 'billet_printed'].includes(rawEvent)) {
+  } else if (
+    [
+      'waiting_payment',
+      'pending',
+      'pix_generated',
+      'pix_gerado',
+      'billet_printed',
+      'boleto_gerado',
+    ].includes(rawEvent)
+  ) {
     action = 'waiting_payment';
-  } else if (['abandoned_cart', 'cart_abandoned', 'checkout_abandoned'].includes(rawEvent)) {
+  } else if (
+    [
+      'abandoned_cart',
+      'cart_abandoned',
+      'checkout_abandoned',
+      'checkout_abandonment',
+    ].includes(rawEvent)
+  ) {
     action = 'abandoned_cart';
   }
 
   const name = String(
-    customer.full_name ?? customer.name ?? payload.customer_name ?? payload.name ?? 'Recruta',
+    customer.full_name ??
+      customer.name ??
+      payload.customer_name ??
+      dataObj?.customer_name ??
+      payload.name ??
+      'Recruta',
   ).trim();
   const phone = String(
-    customer.mobile ?? customer.phone ?? payload.customer_phone ?? payload.phone ?? '',
+    customer.mobile ??
+      customer.phone ??
+      payload.customer_phone ??
+      dataObj?.customer_phone ??
+      payload.phone ??
+      '',
   ).replace(/\D/g, '');
 
   return { platform, rawEvent, action, email, name, phone };
@@ -143,7 +217,9 @@ serve(async (req) => {
   });
 
   try {
-    // Seguranca opcional via token secreto configurado no Supabase Secrets
+    const payload = (await req.json()) as Record<string, unknown>;
+
+    // Seguranca opcional via token secreto configurado no Supabase Secrets (suporta header, query ou body.secret da Cakto)
     const expectedSecret = Deno.env.get('WEBHOOK_SECRET');
     if (expectedSecret) {
       const url = new URL(req.url);
@@ -151,7 +227,7 @@ serve(async (req) => {
         req.headers.get('x-webhook-token') ??
         req.headers.get('x-hotmart-hottok') ??
         url.searchParams.get('token') ??
-        '';
+        (typeof payload.secret === 'string' ? payload.secret : '');
       if (provided !== expectedSecret) {
         return new Response(JSON.stringify({ error: 'Token de webhook invalido.' }), {
           status: 401,
@@ -160,7 +236,6 @@ serve(async (req) => {
       }
     }
 
-    const payload = (await req.json()) as Record<string, unknown>;
     const normalized = normalizePayload(payload);
 
     if (!normalized) {

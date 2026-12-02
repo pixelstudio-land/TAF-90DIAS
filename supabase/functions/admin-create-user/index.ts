@@ -75,11 +75,18 @@ serve(async (req) => {
       });
     }
 
-    if (data.user && nivel) {
+    if (data.user) {
       await adminClient
         .from('profiles')
-        .update({ nivel, nome: String(nome).trim() })
-        .eq('id', data.user.id);
+        .upsert(
+          {
+            id: data.user.id,
+            email: String(email).trim(),
+            nome: String(nome).trim(),
+            ...(nivel ? { nivel } : {}),
+          },
+          { onConflict: 'id' },
+        );
     }
 
     return new Response(
