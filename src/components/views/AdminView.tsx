@@ -6,22 +6,18 @@ import {
   Edit3,
   ImageOff,
   Megaphone,
-  RefreshCw,
   Save,
   Search,
   ShieldAlert,
   Smartphone,
   UserPlus,
   Users,
-  Webhook,
   X,
 } from 'lucide-react';
-import { APP_CONFIG } from '../../lib/supabase';
 import { dataService } from '../../services/dataService';
 import type {
   AdminMetrics,
   NivelTreino,
-  SalesWebhookLog,
   UserProfile,
   Workout,
 } from '../../types/taf';
@@ -73,10 +69,6 @@ export function AdminView({ onToast }: AdminViewProps) {
   const [noticeActive, setNoticeActive] = useState(false);
   const [savingNotice, setSavingNotice] = useState(false);
 
-  // Monitor de Vendas
-  const [salesLogs, setSalesLogs] = useState<SalesWebhookLog[]>([]);
-  const [loadingSales, setLoadingSales] = useState(false);
-
   const loadUsersAndMetrics = async (q = searchQuery) => {
     const [m, u] = await Promise.all([
       dataService.adminGetMetrics(),
@@ -87,20 +79,11 @@ export function AdminView({ onToast }: AdminViewProps) {
   };
 
   const loadAdminExtras = async () => {
-    setLoadingSales(true);
-    try {
-      const [notice, logs] = await Promise.all([
-        dataService.getCommanderNotice(),
-        dataService.adminGetSalesLogs(),
-      ]);
-      if (notice) {
-        setNoticeTitle(notice.title || 'Comunicado do Comandante');
-        setNoticeMsg(notice.message || '');
-        setNoticeActive(Boolean(notice.active));
-      }
-      setSalesLogs(logs);
-    } finally {
-      setLoadingSales(false);
+    const notice = await dataService.getCommanderNotice();
+    if (notice) {
+      setNoticeTitle(notice.title || 'Comunicado do Comandante');
+      setNoticeMsg(notice.message || '');
+      setNoticeActive(Boolean(notice.active));
     }
   };
 
@@ -283,7 +266,7 @@ export function AdminView({ onToast }: AdminViewProps) {
             <UserPlus className="w-5 h-5" /> Matricular Novo Recruta
           </h4>
           <p className="text-xs text-slate-400">
-            Substitui com segurança o antigo gerador de logins estático.
+            Cadastre o acesso do aluno definindo nome, e-mail, senha inicial e nível.
           </p>
 
           <input
@@ -613,94 +596,6 @@ export function AdminView({ onToast }: AdminViewProps) {
         >
           {savingNotice ? 'Salvando...' : 'Publicar Comunicado'}
         </button>
-      </div>
-
-      {/* Webhook Universal de Vendas & Monitor */}
-      <div className="tactical-solid rounded-2xl p-5 space-y-4 border-l-4 border-l-amber-500">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h4 className="font-heading text-lg uppercase text-amber-400 flex items-center gap-2">
-            <Webhook className="w-5 h-5" /> Automacao de Vendas e Monitor de Webhooks
-          </h4>
-          <div className="flex items-center gap-2">
-            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-amber-500/15 text-amber-300 border border-amber-500/30">
-              Pronto para plugar
-            </span>
-            <button
-              type="button"
-              onClick={loadAdminExtras}
-              className="p-2 rounded-xl tactical-subcard hover:border-amber-500/40 cursor-pointer"
-              title="Atualizar logs de vendas"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loadingSales ? 'animate-spin' : ''}`} />
-            </button>
-          </div>
-        </div>
-        <p className="text-xs text-slate-400 leading-relaxed">
-          Quando o Ricardo definir a nova conta de vendas (Hotmart, Kiwify, Kirvano, Cakto, Eduzz, Greenn ou outro checkout), aponte o webhook de compras para a URL abaixo e configure os segredos (RESEND_API_KEY, EMAIL_FROM, WEBHOOK_SECRET) no Supabase:
-        </p>
-        <div className="flex items-center gap-2">
-          <code className="flex-1 px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 text-xs text-emerald-300 truncate">
-            {APP_CONFIG.supabaseUrl
-              ? `${APP_CONFIG.supabaseUrl}/functions/v1/sales-webhook`
-              : 'Configure VITE_SUPABASE_URL para exibir a URL do webhook'}
-          </code>
-          {APP_CONFIG.supabaseUrl && (
-            <button
-              type="button"
-              onClick={() => {
-                navigator.clipboard.writeText(
-                  `${APP_CONFIG.supabaseUrl}/functions/v1/sales-webhook`,
-                );
-                onToast('info', 'URL do webhook copiada!');
-              }}
-              className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer shrink-0"
-            >
-              <Copy className="w-3.5 h-3.5" /> Copiar
-            </button>
-          )}
-        </div>
-
-        <div className="space-y-2 pt-2 border-t border-slate-800/60">
-          <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
-            Ultimos Eventos Recebidos
-          </p>
-          {salesLogs.length === 0 ? (
-            <p className="text-xs text-slate-400">
-              Nenhum evento de compra ou reembolso registrado ainda.
-            </p>
-          ) : (
-            <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
-              {salesLogs.map((log) => {
-                const badgeClass =
-                  log.status === 'approved'
-                    ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                    : log.status === 'refunded'
-                      ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
-                      : 'bg-amber-500/15 text-amber-400 border-amber-500/30';
-
-                return (
-                  <div
-                    key={log.id}
-                    className="p-3 rounded-xl tactical-subcard flex flex-wrap items-center justify-between gap-2 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-semibold truncate">
-                        {log.customer_name || 'Comprador'} ({log.customer_email || 'sem e-mail'})
-                      </p>
-                      <p className="text-[11px] text-slate-400">
-                        {log.platform.toUpperCase()} • {log.event_type} •{' '}
-                        {new Date(log.created_at).toLocaleString('pt-BR')}
-                      </p>
-                    </div>
-                    <span className={`px-2.5 py-0.5 rounded-full border text-[10px] font-bold uppercase ${badgeClass}`}>
-                      {log.status}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
       </div>
 
       {/* Modal Editar Ficha */}
