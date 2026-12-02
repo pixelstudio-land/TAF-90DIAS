@@ -1061,8 +1061,20 @@ export const dataService = {
     });
 
     if (error) {
+      let detailed = error.message;
+      const ctx = (error as { context?: Response }).context;
+      if (ctx && typeof ctx.json === 'function') {
+        try {
+          const body = (await ctx.json()) as { error?: string; message?: string };
+          if (body?.error || body?.message) {
+            detailed = body.error || body.message || detailed;
+          }
+        } catch {
+          // ignora falha ao ler corpo JSON
+        }
+      }
       throw new Error(
-        error.message ||
+        detailed ||
           'Erro ao criar usuário. Verifique se a Edge Function admin-create-user foi implantada no Supabase.',
       );
     }
